@@ -1270,7 +1270,7 @@ input[type=file]{padding:7px;background:#f9fbfd}.actions{display:flex;gap:9px;fl
 <div class="panel" id="duplicateJourneyPanel"><h2>Journey Details</h2><div class="tablewrap"><table id="journeyDetailsTable"><thead><tr><th>Particulars</th><th>Details</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel" id="duplicateStationPanel"><div class="row"><div><h2>Speed vs Station</h2><p class="hint">Blue line: whole-run speed within MPS; red line: speed above MPS. Orange markers: Home Signal speeds only where the train subsequently stopped. Red line segments indicate speed above entered MPS; overspeed episodes under 5 seconds are excluded from CLI remarks. Home Signal markers are also shown.</p></div></div><div class="chartwrap"><canvas id="stationChart"></canvas></div><div class="chartwrap second-half-profile"><h3>Whole-run speed profile – second half</h3><canvas id="stationChartSecond"></canvas></div></div>
 <div class="panel" id="duplicateSignalPanel"><h2>STOPPING STATION SPEED DETAILS</h2><p class="hint">Home passing speed is recorded at the matched Home Signal. All distance-based speeds are calculated backwards from the stopping point. GPS matching tolerance: 10 metres.</p><div class="tablewrap"><table id="signalTable"><thead><tr><th>STATION</th><th>HOME PASSING SPEED (km/h)</th><th>2000M</th><th>1500M</th><th>1000M</th><th>500M</th><th>200M</th><th>100M</th><th>50M</th><th>10M</th><th>STATUS</th></tr></thead><tbody></tbody></table></div><p class="small">Excel workbook contains Journey Details, Filtered Data and Stopping Home Signal Details worksheets.</p></div>
-<div class="panel" id="duplicateBftPanel"><div class="row"><div><h2>BFT / BPT – First 10 km</h2><p class="hint">Starting 10 km speed profile, speed in km/h; X-axis marked at 500-metre intervals. BFT: first 12–15 km/h point followed by speed below 10 km/h. BPT: Coaching above 55 to 35 or less; Goods above 35 to 25 or less.</p></div></div><div class="chartwrap"><canvas id="bftBptChart"></canvas></div><div class="tablewrap"><table id="bftBptTable"><thead><tr><th>Test</th><th>Start KM</th><th>Start Speed (km/h)</th><th>End KM</th><th>End Speed (km/h)</th><th>Result</th></tr></thead><tbody></tbody></table></div></div>
+<div class="panel" id="duplicateBftPanel"><div class="row"><div><h2>BFT / BPT – First 10 km</h2><p class="hint">Starting 10 km speed profile, speed in km/h; X-axis marked at 500-metre intervals. BFT: first speed in the 12–17 km/h range followed by a drop below 10 km/h; the highest speed immediately before the drop is recorded as BFT Start. BPT: Coaching above 55 to 35 or less; Goods above 35 to 25 or less.</p></div></div><div class="chartwrap"><canvas id="bftBptChart"></canvas></div><div class="tablewrap"><table id="bftBptTable"><thead><tr><th>Test</th><th>Start KM</th><th>Start Speed (km/h)</th><th>End KM</th><th>End Speed (km/h)</th><th>Result</th></tr></thead><tbody></tbody></table></div></div>
 <div class="panel" id="duplicateMultiPanel"><h2>Multiple Stoppage Comparison</h2><p class="hint">Each comparison chart overlays up to five stoppages. Four comparison charts are displayed per page, before the individual stopping charts.</p><div id="multiChartsScreen"></div></div>
 <div class="panel" id="duplicateStopChartsPanel"><h2>Individual Stopping Charts</h2><p class="hint">Each chart covers the 2,000 metres before a stop. Home Signal positions are shown with a large upward arrow and speed callout. Charts are distributed across the A4 report pages.</p><div id="stopChartsScreen" class="report-grid"></div></div>
 <div class="panel" id="duplicateSummaryPanel"><h2>All Stoppage Speed Summary</h2><div class="tablewrap"><table id="stopSummaryTable"><thead><tr><th>#</th><th>Station</th><th>Stop Time</th><th><strong>Home Speed (km/h)</strong></th><th>2 km</th><th>1.5 km</th><th>1 km</th><th>500 m</th><th>200 m</th><th>100 m</th><th>50 m</th><th>20 m</th></tr></thead><tbody></tbody></table></div></div>
@@ -1404,7 +1404,48 @@ function mpsProfileSpeeds(){
 }
 function buildCumulative(){cumulativeMetres=Array(filteredRows.length).fill(0);for(let i=1;i<filteredRows.length;i++){let d=Number(getVal(filteredRows[i],['distFromPrevLatLng']));if(!Number.isFinite(d)||d<0||d>1000){const a=Number(getVal(filteredRows[i-1],['Latitude'])),b=Number(getVal(filteredRows[i-1],['Longitude'])),c=Number(getVal(filteredRows[i],['Latitude'])),e=Number(getVal(filteredRows[i],['Longitude']));d=[a,b,c,e].every(Number.isFinite)?haversine(a,b,c,e):0;}cumulativeMetres[i]=cumulativeMetres[i-1]+d;} }
 function nearestIndexAtDistance(target){let lo=0,hi=cumulativeMetres.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(cumulativeMetres[mid]<target)lo=mid+1;else hi=mid;}if(lo>0&&Math.abs(cumulativeMetres[lo-1]-target)<Math.abs(cumulativeMetres[lo]-target))return lo-1;return lo;}
-function detectBrakeEvents(){const base=cumulativeMetres[journeyStartIndex]||0,km=cumulativeMetres.map(v=>(v-base)/1000),type=$('trainType').value;let bft=null,bpt=null;for(let i=journeyStartIndex;i<filteredRows.length&&km[i]<=10;i++){const v=speedAt(i);if(v===null)continue;if(!bft&&v>=12&&v<=15){for(let j=i+1;j<filteredRows.length&&km[j]<=10;j++){const w=speedAt(j);if(w!==null&&w<10){bft={start:i,end:j,startKm:km[i],endKm:km[j],startSpeed:v,endSpeed:w};break;}}}const startLimit=type==='GOODS'?35:55,endLimit=type==='GOODS'?25:35;if(!bpt&&v>startLimit){for(let j=i+1;j<filteredRows.length&&km[j]<=10;j++){const w=speedAt(j);if(w!==null&&w<=endLimit){bpt={start:i,end:j,startKm:km[i],endKm:km[j],startSpeed:v,endSpeed:w};break;}}}if(bft&&bpt)break;}if(bpt){let peakIndex=bpt.start,peakSpeed=speedAt(peakIndex);for(let i=bpt.start+1;i<=bpt.end;i++){const v=speedAt(i);if(v!==null&&v>peakSpeed){peakIndex=i;peakSpeed=v;}}bpt.start=peakIndex;bpt.startKm=km[peakIndex];bpt.startSpeed=peakSpeed;}return {bft,bpt,km};}
+function detectBrakeEvents(){
+ const base=cumulativeMetres[journeyStartIndex]||0,
+       km=cumulativeMetres.map(v=>(v-base)/1000),
+       type=$('trainType').value;
+ let bft=null,bpt=null;
+ for(let i=journeyStartIndex;i<filteredRows.length&&km[i]<=10;i++){
+  const v=speedAt(i);if(v===null)continue;
+  // BFT: first 12–17 km/h trigger, followed by the first later reading below 10.
+  // The BFT start is the highest speed in that drop sequence.
+  if(!bft&&v>=12&&v<=17){
+   for(let j=i+1;j<filteredRows.length&&km[j]<=10;j++){
+    const w=speedAt(j);
+    if(w!==null&&w<10){
+     let peakIndex=i,peakSpeed=v;
+     for(let k=i+1;k<j;k++){
+      const candidate=speedAt(k);
+      if(candidate!==null&&candidate>peakSpeed){peakIndex=k;peakSpeed=candidate;}
+     }
+     bft={trigger:i,start:peakIndex,end:j,startKm:km[peakIndex],endKm:km[j],startSpeed:peakSpeed,endSpeed:w};
+     break;
+    }
+   }
+  }
+  const startLimit=type==='GOODS'?35:55,endLimit=type==='GOODS'?25:35;
+  if(!bpt&&v>startLimit){
+   for(let j=i+1;j<filteredRows.length&&km[j]<=10;j++){
+    const w=speedAt(j);
+    if(w!==null&&w<=endLimit){bpt={start:i,end:j,startKm:km[i],endKm:km[j],startSpeed:v,endSpeed:w};break;}
+   }
+  }
+  if(bft&&bpt)break;
+ }
+ if(bpt){
+  let peakIndex=bpt.start,peakSpeed=speedAt(peakIndex);
+  for(let i=bpt.start+1;i<=bpt.end;i++){
+   const v=speedAt(i);
+   if(v!==null&&v>peakSpeed){peakIndex=i;peakSpeed=v;}
+  }
+  bpt.start=peakIndex;bpt.startKm=km[peakIndex];bpt.startSpeed=peakSpeed;
+ }
+ return {bft,bpt,km};
+}
 function detectStops(){const out=[];let i=0;while(i<filteredRows.length){if(speedAt(i)===0){const start=i;let j=i;while(j+1<filteredRows.length&&speedAt(j+1)===0)j++;if(start>0&&speedAt(start-1)>0){const station=String(getVal(filteredRows[start],['last/cur stationCode','stationCode','STATION_CODE'])||getVal(filteredRows[start-1],['last/cur stationCode','stationCode','STATION_CODE'])||'').trim();const home=signalMatches.filter(h=>h.index<=start&&h.index>=0&&cumulativeMetres[start]-cumulativeMetres[h.index]<=2000).sort((a,b)=>b.index-a.index)[0]||null;const dep=String($('depStation')?.value||'').trim().toUpperCase();
     if(!dep||String(station||'').trim().toUpperCase()!==dep){
      out.push({index:start,lastZero:j,station:station||'—',time:filteredRows[start].__time,home});
@@ -1459,7 +1500,7 @@ function brakeChartOptions(maxSpeed){return {responsive:true,maintainAspectRatio
  plugins:{legend:{position:'top',align:'center',labels:{filter:item=>item.datasetIndex===0,font:{size:11,weight:'bold'},boxWidth:34}},tooltip:{callbacks:{label:c=>'Speed '+Number(c.parsed.y).toFixed(1)+' km/h at '+Number(c.parsed.x).toFixed(2)+' km'}}}};}
 function renderBrakeChartUnsafe(info){
  const vals=filteredRows.map((r,i)=>info.km[i]>=0&&info.km[i]<=10?speedAt(i):null),bft=info.bft,bpt=info.bpt,marks=[];
- if(bft)marks.push({x:bft.startKm,y:bft.startSpeed,label:'BFT START'});
+ if(bft)marks.push({x:bft.startKm,y:bft.startSpeed,label:'BFT OK'});
  const bptMark=bptPeakMark(bpt,i=>info.km[i]);if(bptMark)marks.push(bptMark);
  const maxSpeed=vals.reduce((m,v)=>v===null?m:Math.max(m,v),100);
  const points=vals.map((v,i)=>v===null?null:{x:info.km[i],y:v});
@@ -1512,7 +1553,7 @@ function chartColor(i){return ['#1769aa','#d1495b','#16834b','#8a5cc2','#d18b00'
 
 function renderPrintBrakeChart(brake){
  const canvas=$('printBrakeChart');if(!canvas)return;const marks=[];
- if(brake.bft)marks.push({x:brake.bft.startKm,y:brake.bft.startSpeed,label:'BFT START'});
+ if(brake.bft)marks.push({x:brake.bft.startKm,y:brake.bft.startSpeed,label:'BFT OK'});
  const base=cumulativeMetres[journeyStartIndex]||0;
  const bptMark=bptPeakMark(brake.bpt,i=>(cumulativeMetres[i]-base)/1000);if(bptMark)marks.push(bptMark);
  const points=filteredRows.map((r,i)=>{const km=(cumulativeMetres[i]-base)/1000;return {x:km,y:km>=0&&km<=10?speedAt(i):null};});
